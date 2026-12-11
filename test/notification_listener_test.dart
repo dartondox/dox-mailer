@@ -24,6 +24,14 @@ class _Hello extends Notification {
       const <NotificationChannel>[_Ok(), _Bad()];
 }
 
+class _OkOnly extends Notification {
+  const _OkOnly();
+
+  @override
+  List<NotificationChannel> via(Object notifiable) =>
+      const <NotificationChannel>[_Ok()];
+}
+
 void main() {
   tearDown(() => Notification.sentListener = null);
 
@@ -43,5 +51,15 @@ void main() {
       'ann _Hello _Ok null',
       'ann _Hello _Bad Bad state: down',
     ]);
+  });
+
+  test('a throwing sentListener does not fail the send', () async {
+    Notification.sentListener = (
+      Object who,
+      Notification n,
+      NotificationChannel c,
+      Object? error,
+    ) => throw StateError('listener');
+    await Notification.send(<Object>['ann'], const _OkOnly());
   });
 }
