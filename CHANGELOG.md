@@ -1,3 +1,7 @@
+## Unreleased
+
+- New: `Notification.sentListener`, a function that gets each send of a notification on one channel, with the error when it failed. Null by default: then the cost is one null check.
+
 ## 3.2.4
 
 - New: `CloudflareTransport(accountId:, apiToken:)` sends with the Cloudflare Email Service API. `dox mailer:install --transport=cloudflare` sets it up and adds the `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` keys.
