@@ -1,4 +1,4 @@
-## Unreleased
+## 3.2.5
 
 - New: `Notification.sentListener`, a function that gets each send of a notification on one channel, with the error when it failed. Null by default: then the cost is one null check.
 
