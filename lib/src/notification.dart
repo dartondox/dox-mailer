@@ -5,6 +5,15 @@ import 'mailable.dart';
 import 'mailer.dart';
 import 'message.dart';
 
+/// a function that gets each send of a notification on one channel, see
+/// [Notification.sentListener]. [error] is null when it worked.
+typedef NotificationListener = void Function(
+  Object notifiable,
+  Notification notification,
+  NotificationChannel channel,
+  Object? error,
+);
+
 /// A message to a user (a notifiable) over one or more channels.
 /// [via] picks the channels.
 /// ```
@@ -60,12 +69,19 @@ abstract class Notification {
   /// Save the queued email encrypted with the app key.
   bool get encrypt => false;
 
+  /// Called after each send of [send] on one channel (also when it
+  /// failed), eg. for a debug tool. It runs in the zone of the caller.
+  /// An error in it is dropped. Null by default: then the cost is one
+  /// null check.
+  static NotificationListener? sentListener;
+
   /// Sends [notification] to each of [notifiables], on each channel.
   ///
   /// When a channel throws, the other channels and notifiables still
   /// get it. At the end, a [NotificationException] lists every error.
   /// With one notifiable and one error, that error is thrown as it is,
   /// so `on MailException` still works for `user.notify()`.
+
   static Future<void> send(
     Iterable<Object> notifiables,
     Notification notification,
@@ -82,12 +98,22 @@ abstract class Notification {
         continue;
       }
       for (NotificationChannel channel in channels) {
+        Object? failed;
         try {
           await channel.send(notifiable, notification);
         } catch (error, stack) {
+          failed = error;
           errors.add(
             NotificationError(notifiable, channel, error, stack, index),
           );
+        }
+        NotificationListener? listener = sentListener;
+        if (listener != null) {
+          try {
+            listener(notifiable, notification, channel, failed);
+          } catch (_) {
+            // a listener never fails the send
+          }
         }
       }
     }
