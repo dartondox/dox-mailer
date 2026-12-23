@@ -1,6 +1,6 @@
 ## Unreleased
 
-- Fixed: `dox mailer:install --transport=smtp` writes a config that reads the encryption from `MAIL_ENCRYPTION` (`starttls`, `tls` or `none`) with the new `SmtpEncryption.fromEnv()`. The default is `starttls`. For a local mail catcher, set `MAIL_ENCRYPTION=none`. An existing `lib/config/mail.dart` does not change. If it does not read `MAIL_ENCRYPTION`, the command does not add the key to `.env` and shows the lines to add.
+- Fixed: `dox mailer:install --transport=smtp` writes a config that reads the encryption from `MAIL_ENCRYPTION` (`starttls`, `tls` or `none`) with the new `SmtpEncryption.fromEnv()`. The default is `starttls`. For a local mail catcher, set `MAIL_ENCRYPTION=none`. An existing `lib/config/mail.dart` does not change. If it does not read `MAIL_ENCRYPTION`, the command does not add the key to `.env`. If that file has a `SmtpTransport`, the command shows the lines to add or replace.
 
 ## 3.2.5
 

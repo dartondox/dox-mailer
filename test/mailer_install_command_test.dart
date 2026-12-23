@@ -136,8 +136,10 @@ void main() {
 
   test('an older config gets no MAIL_ENCRYPTION key, but a note', () async {
     Directory('${root.path}/lib/config').createSync(recursive: true);
-    File('${root.path}/lib/config/mail.dart')
-        .writeAsStringSync("defaultMailer: Env.get('MAIL_MAILER', 'smtp'),");
+    File('${root.path}/lib/config/mail.dart').writeAsStringSync(
+      "defaultMailer: Env.get('MAIL_MAILER', 'smtp'),\n"
+      "'smtp': SmtpTransport(host: 'localhost'),\n",
+    );
     List<String> printed = <String>[];
     await runZoned(
       () => install(<String>['--transport=smtp']),
@@ -155,11 +157,45 @@ void main() {
     expect(
       printed.join('\n'),
       allOf(
+        contains('add or replace'),
         contains('encryption: SmtpEncryption.fromEnv('),
         contains("Env.get('MAIL_ENCRYPTION', 'starttls')"),
         isNot(contains('MAIL_ENCRYPTION=none')),
       ),
     );
+  });
+
+  /// run the smtp install over [config], give what it printed
+  Future<String> installOver(String config) async {
+    Directory('${root.path}/lib/config').createSync(recursive: true);
+    File('${root.path}/lib/config/mail.dart').writeAsStringSync(config);
+    List<String> printed = <String>[];
+    await runZoned(
+      () => install(<String>['--transport=smtp']),
+      zoneSpecification: ZoneSpecification(
+        print: (Zone self, ZoneDelegate parent, Zone zone, String line) =>
+            printed.add(line),
+      ),
+    );
+    return printed.join('\n');
+  }
+
+  test('MAIL_ENCRYPTION only in a comment does not count', () async {
+    String out = await installOver(
+      "'smtp': SmtpTransport(\n"
+      "  // encryption: SmtpEncryption.fromEnv(Env.get('MAIL_ENCRYPTION')),\n"
+      '  /* MAIL_ENCRYPTION\n'
+      '     MAIL_ENCRYPTION */\n'
+      '),\n',
+    );
+    expect(read('.env'), isNot(contains('MAIL_ENCRYPTION')));
+    expect(out, contains('add or replace'));
+  });
+
+  test('a config with no SmtpTransport gets no note', () async {
+    String out = await installOver("Env.get('MAIL_MAILER', 'smtp');\n");
+    expect(read('.env'), isNot(contains('MAIL_ENCRYPTION')));
+    expect(out, isNot(contains('encryption:')));
   });
 
   test('a config that reads MAIL_ENCRYPTION gets the key', () async {

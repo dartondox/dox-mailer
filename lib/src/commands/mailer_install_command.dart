@@ -59,10 +59,9 @@ class MailerInstallCommand extends Command {
     File config = File('${installer.root.path}/lib/config/mail.dart');
     bool newConfig = !config.existsSync();
     // an older config does not read MAIL_ENCRYPTION
+    String code = newConfig ? '' : _withoutComments(config.readAsLinesSync());
     bool noEncryption =
-        transport == 'smtp' &&
-        !newConfig &&
-        !config.readAsStringSync().contains('MAIL_ENCRYPTION');
+        transport == 'smtp' && !newConfig && !code.contains('MAIL_ENCRYPTION');
     installer.writeFile('lib/config/mail.dart', mailConfig(transport));
     installer.writeFile(
       'lib/providers/mail_provider.dart',
@@ -91,12 +90,36 @@ class MailerInstallCommand extends Command {
       if (transport == 'smtp' && newConfig)
         'For a local mail catcher (Mailpit, MailHog), set MAIL_HOST and '
             'MAIL_PORT to it, and set MAIL_ENCRYPTION=none.',
-      if (noEncryption)
+      if (noEncryption && code.contains('SmtpTransport('))
         'lib/config/mail.dart does not read MAIL_ENCRYPTION. To set the '
-            'encryption in .env, add this to SmtpTransport:\n$_encryptionLines',
+            'encryption in .env, add or replace this in SmtpTransport:\n'
+            '$_encryptionLines',
       'Send one: `await Mail.send(Message(to: <Address>[Address(...)], '
           "subject: 'Hi', text: 'Hello'));`",
     ]);
+  }
+
+  /// [lines] with no line that starts a comment, and no `/* */` block
+  /// that starts at the beginning of a line. A comment after code stays:
+  /// `//` and `/*` can be in a string.
+  String _withoutComments(List<String> lines) {
+    StringBuffer code = StringBuffer();
+    bool inBlock = false;
+    for (String line in lines) {
+      String rest = line.trimLeft();
+      if (!inBlock && rest.startsWith('/*')) {
+        inBlock = true;
+        rest = rest.substring(2);
+      }
+      if (inBlock) {
+        int end = rest.indexOf('*/');
+        if (end < 0) continue;
+        inBlock = false;
+        rest = rest.substring(end + 2).trimLeft();
+      }
+      if (!rest.startsWith('//')) code.writeln(rest);
+    }
+    return code.toString();
   }
 
   /// the value of `--transport=x` or `--transport x`, log when not given.
