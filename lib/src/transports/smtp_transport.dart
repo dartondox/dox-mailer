@@ -20,7 +20,19 @@ enum SmtpEncryption {
   starttls,
 
   /// TLS from the start (port 465)
-  tls,
+  tls;
+
+  /// The value of `MAIL_ENCRYPTION`: `starttls`, `tls` or `none`, in any
+  /// case. Throws an [ArgumentError] for another value.
+  static SmtpEncryption fromEnv(String value) {
+    String name = value.trim().toLowerCase();
+    for (SmtpEncryption encryption in values) {
+      if (encryption.name == name) return encryption;
+    }
+    throw ArgumentError(
+      'MAIL_ENCRYPTION must be starttls, tls or none, not "$value"',
+    );
+  }
 }
 
 /// How to log in to the SMTP server.

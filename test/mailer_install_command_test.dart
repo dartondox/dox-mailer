@@ -125,7 +125,8 @@ void main() {
     expect(
       read('lib/config/mail.dart'),
       allOf(
-        contains('encryption: SmtpEncryption.values.byName('),
+        contains('encryption: SmtpEncryption.fromEnv('),
+        contains('// starttls (port 587), tls (port 465) or none'),
         contains("Env.get('MAIL_ENCRYPTION', 'starttls')"),
       ),
     );
@@ -133,9 +134,10 @@ void main() {
     expect(printed.join('\n'), contains('MAIL_ENCRYPTION=none'));
   });
 
-  test('a config that is already there gets no encryption hint', () async {
+  test('an older config gets no MAIL_ENCRYPTION key, but a note', () async {
     Directory('${root.path}/lib/config').createSync(recursive: true);
-    File('${root.path}/lib/config/mail.dart').writeAsStringSync('mine');
+    File('${root.path}/lib/config/mail.dart')
+        .writeAsStringSync("defaultMailer: Env.get('MAIL_MAILER', 'smtp'),");
     List<String> printed = <String>[];
     await runZoned(
       () => install(<String>['--transport=smtp']),
@@ -144,7 +146,29 @@ void main() {
             printed.add(line),
       ),
     );
-    expect(printed.join('\n'), isNot(contains('MAIL_ENCRYPTION=none')));
+    expect(
+      read('.env'),
+      'APP_KEY=x\nMAIL_MAILER=smtp\nMAIL_FROM=hello@example.com\n'
+      'MAIL_HOST=smtp.example.com\nMAIL_PORT=587\nMAIL_USERNAME=\n'
+      'MAIL_PASSWORD=\n',
+    );
+    expect(
+      printed.join('\n'),
+      allOf(
+        contains('encryption: SmtpEncryption.fromEnv('),
+        contains("Env.get('MAIL_ENCRYPTION', 'starttls')"),
+        isNot(contains('MAIL_ENCRYPTION=none')),
+      ),
+    );
+  });
+
+  test('a config that reads MAIL_ENCRYPTION gets the key', () async {
+    Directory('${root.path}/lib/config').createSync(recursive: true);
+    File('${root.path}/lib/config/mail.dart').writeAsStringSync(
+      "Env.get('MAIL_MAILER', 'smtp'), Env.get('MAIL_ENCRYPTION', 'tls')",
+    );
+    await install(<String>['--transport=smtp']);
+    expect(read('.env'), contains('MAIL_ENCRYPTION=starttls\n'));
   });
 
   test('--transport with a space works', () async {

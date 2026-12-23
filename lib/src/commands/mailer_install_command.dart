@@ -56,8 +56,13 @@ class MailerInstallCommand extends Command {
     await installer.addDependency('dox_builder', dev: true);
     await installer.addDependency('build_runner', dev: true);
 
-    bool newConfig = !File('${installer.root.path}/lib/config/mail.dart')
-        .existsSync();
+    File config = File('${installer.root.path}/lib/config/mail.dart');
+    bool newConfig = !config.existsSync();
+    // an older config does not read MAIL_ENCRYPTION
+    bool noEncryption =
+        transport == 'smtp' &&
+        !newConfig &&
+        !config.readAsStringSync().contains('MAIL_ENCRYPTION');
     installer.writeFile('lib/config/mail.dart', mailConfig(transport));
     installer.writeFile(
       'lib/providers/mail_provider.dart',
@@ -65,6 +70,7 @@ class MailerInstallCommand extends Command {
     );
 
     Map<String, String> keys = envKeys(transport);
+    if (noEncryption) keys.remove('MAIL_ENCRYPTION');
     for (String key in keys.keys) {
       installer.addEnv(key, keys[key]!);
     }
@@ -85,6 +91,9 @@ class MailerInstallCommand extends Command {
       if (transport == 'smtp' && newConfig)
         'For a local mail catcher (Mailpit, MailHog), set MAIL_HOST and '
             'MAIL_PORT to it, and set MAIL_ENCRYPTION=none.',
+      if (noEncryption)
+        'lib/config/mail.dart does not read MAIL_ENCRYPTION. To set the '
+            'encryption in .env, add this to SmtpTransport:\n$_encryptionLines',
       'Send one: `await Mail.send(Message(to: <Address>[Address(...)], '
           "subject: 'Hi', text: 'Hello'));`",
     ]);
@@ -156,6 +165,11 @@ class MailerInstallCommand extends Command {
     };
   }
 
+  static const String _encryptionLines = '''
+      encryption: SmtpEncryption.fromEnv(
+        Env.get('MAIL_ENCRYPTION', 'starttls'),
+      ),''';
+
   /// the `mailers` entry of [transport], without the `log` one
   static String _mailer(String transport) {
     return switch (transport) {
@@ -166,10 +180,8 @@ class MailerInstallCommand extends Command {
       port: Env.get<int>('MAIL_PORT', 587),
       username: Env.get<String?>('MAIL_USERNAME'),
       password: Env.get<String?>('MAIL_PASSWORD'),
-      // starttls, tls or none
-      encryption: SmtpEncryption.values.byName(
-        Env.get('MAIL_ENCRYPTION', 'starttls'),
-      ),
+      // starttls (port 587), tls (port 465) or none
+$_encryptionLines
     ),
 ''',
       'resend' =>
