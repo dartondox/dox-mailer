@@ -40,6 +40,10 @@ MailConfig mailConfig = MailConfig(
       port: Env.get<int>('MAIL_PORT', 587),
       username: Env.get<String?>('MAIL_USERNAME'),
       password: Env.get<String?>('MAIL_PASSWORD'),
+      // starttls, tls or none
+      encryption: SmtpEncryption.values.byName(
+        Env.get('MAIL_ENCRYPTION', 'starttls'),
+      ),
     ),
     'log': LogTransport(), // prints emails, sends nothing
   },
@@ -67,6 +71,7 @@ MAIL_MAILER=smtp
 MAIL_FROM=hello@example.com
 MAIL_HOST=smtp.example.com
 MAIL_PORT=587
+MAIL_ENCRYPTION=starttls
 MAIL_USERNAME=me
 MAIL_PASSWORD=secret
 ```

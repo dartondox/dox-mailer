@@ -56,6 +56,8 @@ class MailerInstallCommand extends Command {
     await installer.addDependency('dox_builder', dev: true);
     await installer.addDependency('build_runner', dev: true);
 
+    bool newConfig = !File('${installer.root.path}/lib/config/mail.dart')
+        .existsSync();
     installer.writeFile('lib/config/mail.dart', mailConfig(transport));
     installer.writeFile(
       'lib/providers/mail_provider.dart',
@@ -80,6 +82,9 @@ class MailerInstallCommand extends Command {
       if (transport != 'log' && !kept)
         'Fill in the $transport keys in .env. Set MAIL_MAILER=log to print '
             'emails instead of sending them.',
+      if (transport == 'smtp' && newConfig)
+        'For a local mail catcher (Mailpit, MailHog), set MAIL_HOST and '
+            'MAIL_PORT to it, and set MAIL_ENCRYPTION=none.',
       'Send one: `await Mail.send(Message(to: <Address>[Address(...)], '
           "subject: 'Hi', text: 'Hello'));`",
     ]);
@@ -127,6 +132,7 @@ class MailerInstallCommand extends Command {
         'smtp' => <String, String>{
           'MAIL_HOST': 'smtp.example.com',
           'MAIL_PORT': '587',
+          'MAIL_ENCRYPTION': 'starttls',
           'MAIL_USERNAME': '',
           'MAIL_PASSWORD': '',
         },
@@ -160,6 +166,10 @@ class MailerInstallCommand extends Command {
       port: Env.get<int>('MAIL_PORT', 587),
       username: Env.get<String?>('MAIL_USERNAME'),
       password: Env.get<String?>('MAIL_PASSWORD'),
+      // starttls, tls or none
+      encryption: SmtpEncryption.values.byName(
+        Env.get('MAIL_ENCRYPTION', 'starttls'),
+      ),
     ),
 ''',
       'resend' =>

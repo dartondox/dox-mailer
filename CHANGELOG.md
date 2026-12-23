@@ -1,3 +1,7 @@
+## Unreleased
+
+- Fixed: `dox mailer:install --transport=smtp` writes a config that reads the encryption from `MAIL_ENCRYPTION` (`starttls`, `tls` or `none`). The default is `starttls`. For a local mail catcher, set `MAIL_ENCRYPTION=none`. An existing `lib/config/mail.dart` does not change.
+
 ## 3.2.5
 
 - New: `Notification.sentListener`, a function that gets each send of a notification on one channel, with the error when it failed. Null by default: then the cost is one null check.
