@@ -56,6 +56,12 @@ class MailerInstallCommand extends Command {
     await installer.addDependency('dox_builder', dev: true);
     await installer.addDependency('build_runner', dev: true);
 
+    File config = File('${installer.root.path}/lib/config/mail.dart');
+    bool newConfig = !config.existsSync();
+    // an older config does not read MAIL_ENCRYPTION
+    String code = newConfig ? '' : _withoutComments(config.readAsLinesSync());
+    bool noEncryption =
+        transport == 'smtp' && !newConfig && !code.contains('MAIL_ENCRYPTION');
     installer.writeFile('lib/config/mail.dart', mailConfig(transport));
     installer.writeFile(
       'lib/providers/mail_provider.dart',
@@ -63,6 +69,7 @@ class MailerInstallCommand extends Command {
     );
 
     Map<String, String> keys = envKeys(transport);
+    if (noEncryption) keys.remove('MAIL_ENCRYPTION');
     for (String key in keys.keys) {
       installer.addEnv(key, keys[key]!);
     }
@@ -80,9 +87,39 @@ class MailerInstallCommand extends Command {
       if (transport != 'log' && !kept)
         'Fill in the $transport keys in .env. Set MAIL_MAILER=log to print '
             'emails instead of sending them.',
+      if (transport == 'smtp' && newConfig)
+        'For a local mail catcher (Mailpit, MailHog), set MAIL_HOST and '
+            'MAIL_PORT to it, and set MAIL_ENCRYPTION=none.',
+      if (noEncryption && code.contains('SmtpTransport('))
+        'lib/config/mail.dart does not read MAIL_ENCRYPTION. To set the '
+            'encryption in .env, add or replace this in SmtpTransport:\n'
+            '$_encryptionLines',
       'Send one: `await Mail.send(Message(to: <Address>[Address(...)], '
           "subject: 'Hi', text: 'Hello'));`",
     ]);
+  }
+
+  /// [lines] with no line that starts a comment, and no `/* */` block
+  /// that starts at the beginning of a line. A comment after code stays:
+  /// `//` and `/*` can be in a string.
+  String _withoutComments(List<String> lines) {
+    StringBuffer code = StringBuffer();
+    bool inBlock = false;
+    for (String line in lines) {
+      String rest = line.trimLeft();
+      if (!inBlock && rest.startsWith('/*')) {
+        inBlock = true;
+        rest = rest.substring(2);
+      }
+      if (inBlock) {
+        int end = rest.indexOf('*/');
+        if (end < 0) continue;
+        inBlock = false;
+        rest = rest.substring(end + 2).trimLeft();
+      }
+      if (!rest.startsWith('//')) code.writeln(rest);
+    }
+    return code.toString();
   }
 
   /// the value of `--transport=x` or `--transport x`, log when not given.
@@ -127,6 +164,7 @@ class MailerInstallCommand extends Command {
         'smtp' => <String, String>{
           'MAIL_HOST': 'smtp.example.com',
           'MAIL_PORT': '587',
+          'MAIL_ENCRYPTION': 'starttls',
           'MAIL_USERNAME': '',
           'MAIL_PASSWORD': '',
         },
@@ -150,6 +188,11 @@ class MailerInstallCommand extends Command {
     };
   }
 
+  static const String _encryptionLines = '''
+      encryption: SmtpEncryption.fromEnv(
+        Env.get('MAIL_ENCRYPTION', 'starttls'),
+      ),''';
+
   /// the `mailers` entry of [transport], without the `log` one
   static String _mailer(String transport) {
     return switch (transport) {
@@ -160,6 +203,8 @@ class MailerInstallCommand extends Command {
       port: Env.get<int>('MAIL_PORT', 587),
       username: Env.get<String?>('MAIL_USERNAME'),
       password: Env.get<String?>('MAIL_PASSWORD'),
+      // starttls (port 587), tls (port 465) or none
+$_encryptionLines
     ),
 ''',
       'resend' =>

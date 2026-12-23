@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dox_annotation/install.dart';
@@ -110,6 +111,100 @@ void main() {
       expect(read('.env'), contains(expected[transport]![1]));
       expect(read('.env'), contains('MAIL_MAILER=$transport\n'));
     }
+  });
+
+  test('smtp reads the encryption from MAIL_ENCRYPTION', () async {
+    List<String> printed = <String>[];
+    await runZoned(
+      () => install(<String>['--transport=smtp']),
+      zoneSpecification: ZoneSpecification(
+        print: (Zone self, ZoneDelegate parent, Zone zone, String line) =>
+            printed.add(line),
+      ),
+    );
+    expect(
+      read('lib/config/mail.dart'),
+      allOf(
+        contains('encryption: SmtpEncryption.fromEnv('),
+        contains('// starttls (port 587), tls (port 465) or none'),
+        contains("Env.get('MAIL_ENCRYPTION', 'starttls')"),
+      ),
+    );
+    expect(read('.env'), contains('MAIL_ENCRYPTION=starttls\n'));
+    expect(printed.join('\n'), contains('MAIL_ENCRYPTION=none'));
+  });
+
+  test('an older config gets no MAIL_ENCRYPTION key, but a note', () async {
+    Directory('${root.path}/lib/config').createSync(recursive: true);
+    File('${root.path}/lib/config/mail.dart').writeAsStringSync(
+      "defaultMailer: Env.get('MAIL_MAILER', 'smtp'),\n"
+      "'smtp': SmtpTransport(host: 'localhost'),\n",
+    );
+    List<String> printed = <String>[];
+    await runZoned(
+      () => install(<String>['--transport=smtp']),
+      zoneSpecification: ZoneSpecification(
+        print: (Zone self, ZoneDelegate parent, Zone zone, String line) =>
+            printed.add(line),
+      ),
+    );
+    expect(
+      read('.env'),
+      'APP_KEY=x\nMAIL_MAILER=smtp\nMAIL_FROM=hello@example.com\n'
+      'MAIL_HOST=smtp.example.com\nMAIL_PORT=587\nMAIL_USERNAME=\n'
+      'MAIL_PASSWORD=\n',
+    );
+    expect(
+      printed.join('\n'),
+      allOf(
+        contains('add or replace'),
+        contains('encryption: SmtpEncryption.fromEnv('),
+        contains("Env.get('MAIL_ENCRYPTION', 'starttls')"),
+        isNot(contains('MAIL_ENCRYPTION=none')),
+      ),
+    );
+  });
+
+  /// run the smtp install over [config], give what it printed
+  Future<String> installOver(String config) async {
+    Directory('${root.path}/lib/config').createSync(recursive: true);
+    File('${root.path}/lib/config/mail.dart').writeAsStringSync(config);
+    List<String> printed = <String>[];
+    await runZoned(
+      () => install(<String>['--transport=smtp']),
+      zoneSpecification: ZoneSpecification(
+        print: (Zone self, ZoneDelegate parent, Zone zone, String line) =>
+            printed.add(line),
+      ),
+    );
+    return printed.join('\n');
+  }
+
+  test('MAIL_ENCRYPTION only in a comment does not count', () async {
+    String out = await installOver(
+      "'smtp': SmtpTransport(\n"
+      "  // encryption: SmtpEncryption.fromEnv(Env.get('MAIL_ENCRYPTION')),\n"
+      '  /* MAIL_ENCRYPTION\n'
+      '     MAIL_ENCRYPTION */\n'
+      '),\n',
+    );
+    expect(read('.env'), isNot(contains('MAIL_ENCRYPTION')));
+    expect(out, contains('add or replace'));
+  });
+
+  test('a config with no SmtpTransport gets no note', () async {
+    String out = await installOver("Env.get('MAIL_MAILER', 'smtp');\n");
+    expect(read('.env'), isNot(contains('MAIL_ENCRYPTION')));
+    expect(out, isNot(contains('encryption:')));
+  });
+
+  test('a config that reads MAIL_ENCRYPTION gets the key', () async {
+    Directory('${root.path}/lib/config').createSync(recursive: true);
+    File('${root.path}/lib/config/mail.dart').writeAsStringSync(
+      "Env.get('MAIL_MAILER', 'smtp'), Env.get('MAIL_ENCRYPTION', 'tls')",
+    );
+    await install(<String>['--transport=smtp']);
+    expect(read('.env'), contains('MAIL_ENCRYPTION=starttls\n'));
   });
 
   test('--transport with a space works', () async {
